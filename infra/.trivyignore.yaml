@@ -1,0 +1,13 @@
+misconfigurations:
+  - id: AWS-0104
+    paths:
+      - modules/gitlab-runner/main.tf
+    statement: >-
+      The runner needs outbound HTTPS to GitLab, AWS APIs and package
+      registries, whose addresses change. Only port 443 is open, and there is
+      no inbound access.
+  - id: AWS-0132
+    paths:
+      - modules/edge/frontend.tf
+    statement: >-
+      The frontend files are public, so S3-managed encryption keys are enough.

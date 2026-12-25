@@ -1,0 +1,7 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# Lock files are committed for roots only, not for reusable modules.
+infra/modules/**/.terraform.lock.hcl

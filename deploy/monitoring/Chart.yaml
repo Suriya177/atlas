@@ -1,0 +1,5 @@
+apiVersion: v2
+name: monitoring
+description: Alert rules and Grafana dashboards. Metrics are scraped by the PodMonitors in the service chart.
+type: application
+version: 0.1.0

@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info: { title: atlas order-service, version: 1.0.0 }
+servers: [{ url: https://api.example.com }]
+security: [{ cognito: [] }]
+paths:
+  /v1/orders:
+    post:
+      summary: Place an order
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, maxLength: 128 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/NewOrder' } } }
+      responses:
+        "200": { description: Repeat of a cancelled order }
+        "201": { description: Confirmed, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        "202": { description: Pending, poll the order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        "409": { $ref: '#/components/responses/Problem' }
+        "422": { $ref: '#/components/responses/Problem' }
+        "503": { $ref: '#/components/responses/Problem' }
+    get:
+      summary: List own orders, newest first
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: A page of orders
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Order' } }
+                  nextCursor: { type: [string, "null"] }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/orders/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Read own order
+      responses:
+        "200": { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        "404": { $ref: '#/components/responses/Problem' }
+  /v1/orders/{id}/cancel:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Cancel a confirmed order
+      responses:
+        "200": { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/Order' } } } }
+        "409": { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+  /v1/orders/{id}/status:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Mark shipped or delivered (admin)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { status: { enum: [SHIPPED, DELIVERED] } } } } }
+      responses:
+        "200": { description: Updated }
+        "409": { $ref: '#/components/responses/Problem' }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  schemas:
+    Item:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 10 }
+    NewOrder:
+      type: object
+      required: [items, shippingAddress]
+      properties:
+        items: { type: array, minItems: 1, maxItems: 20, items: { $ref: '#/components/schemas/Item' } }
+        shippingAddress:
+          type: object
+          required: [name, line1, city, postalCode, country]
+          properties:
+            name: { type: string }
+            line1: { type: string }
+            line2: { type: string }
+            city: { type: string }
+            region: { type: string }
+            postalCode: { type: string }
+            country: { type: string, pattern: "^[A-Z]{2}$" }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { enum: [PENDING, CONFIRMED, REJECTED, CANCELLED, SHIPPED, DELIVERED] }
+        totalMinor: { type: [integer, "null"] }
+        currency: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        shippingAddress: { type: object }
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+  securitySchemes:
+    cognito: { type: http, scheme: bearer, bearerFormat: JWT, description: Cognito access token }
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              type: { type: string }
+              title: { type: string }
+              status: { type: integer }
+              code: { type: string }
+              detail: { type: string }
+              requestId: { type: string }

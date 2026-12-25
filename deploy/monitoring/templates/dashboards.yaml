@@ -1,0 +1,12 @@
+# Grafana's sidecar loads ConfigMaps with this label from its own namespace.
+{{- range $path, $_ := .Files.Glob "dashboards/*.json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: atlas-dashboard-{{ base $path | trimSuffix ".json" }}
+  labels: {grafana_dashboard: "1", app.kubernetes.io/part-of: atlas}
+data:
+  atlas-{{ base $path }}: |
+    {{- $.Files.Get $path | replace "ATLAS_ENV" $.Values.global.environment | nindent 4 }}
+{{- end }}

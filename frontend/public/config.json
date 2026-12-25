@@ -1,0 +1,5 @@
+{
+  "apiBaseUrl": "http://localhost:8080",
+  "authDomain": "http://localhost:9000",
+  "clientId": "atlas-local-web"
+}

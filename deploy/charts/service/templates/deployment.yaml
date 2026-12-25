@@ -1,0 +1,124 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    # After the Services and Ingress, so the ALB readiness gates are injected.
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  {{- if eq .Values.autoscaling.type "none" }}
+  replicas: {{ .Values.replicas }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "service.selector" . | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 25%}
+  template:
+    metadata:
+      labels: {{- include "service.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      {{- if .Values.scheduling.requireKarpenterNodes }}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: karpenter.sh/nodepool, operator: Exists}
+          {{- if .Values.scheduling.spot }}
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - {key: karpenter.sh/capacity-type, operator: In, values: [spot]}
+          {{- end }}
+      {{- end }}
+      {{- if .Values.scheduling.spot }}
+      tolerations:
+        - {key: atlas.example.com/spot, operator: Exists, effect: NoSchedule}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: {{ .Values.topology.zoneWhenUnsatisfiable }}
+          labelSelector:
+            matchLabels: {{- include "service.selector" . | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "service.selector" . | nindent 14 }}
+          matchLabelKeys: [pod-template-hash]
+      containers:
+        - name: app
+          image: "{{ .Values.global.registry }}/atlas/{{ .Values.imageName }}@{{ required "a digest is needed in images.yaml" (index .Values.images .Values.imageName) }}"
+          {{- with .Values.command }}
+          command: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            {{- if .Values.public }}
+            - {name: http, containerPort: 8080}
+            {{- end }}
+            - {name: internal, containerPort: 8081}
+          env:
+            - name: AWS_REGION
+              value: {{ .Values.global.region | quote }}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            {{- range $key, $value := .Values.env }}
+            - name: {{ $key }}
+              value: {{ tpl $value $ | quote }}
+            {{- end }}
+            {{- range .Values.tokens }}
+            - name: {{ .env }}
+              value: /var/run/atlas-tokens/{{ .name }}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: internal}
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /healthz, port: internal}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: internal}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.tokens }}
+            - {name: tokens, mountPath: /var/run/atlas-tokens, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        {{- if .Values.tokens }}
+        - name: tokens
+          projected:
+            sources:
+              {{- range .Values.tokens }}
+              - serviceAccountToken:
+                  path: {{ .name }}
+                  audience: {{ .audience }}
+                  expirationSeconds: 3600
+              {{- end }}
+        {{- end }}

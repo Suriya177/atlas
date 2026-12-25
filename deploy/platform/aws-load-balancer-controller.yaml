@@ -1,0 +1,9 @@
+replicaCount: 2
+serviceAccount: {create: true, name: aws-load-balancer-controller}
+nodeSelector: {eks.amazonaws.com/nodegroup: system}
+enableShield: false
+enableWaf: false      # classic WAF; WAFv2 stays on
+enableWafv2: true
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 256Mi}

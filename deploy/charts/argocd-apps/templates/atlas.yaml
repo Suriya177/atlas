@@ -1,0 +1,78 @@
+{{- $env := .Values.global.environment }}
+{{- $files := list (printf "../../environments/%s/env.yaml" $env) (printf "../../environments/%s/images.yaml" $env) }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cluster-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  project: platform
+  destination: {server: https://kubernetes.default.svc, namespace: atlas}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: deploy/charts/cluster-config
+    helm:
+      valueFiles: [{{ first $files }}]
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 10, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+---
+# Alert rules and dashboards. After kube-prometheus-stack, which installs the CRDs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: platform
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  source:
+    repoURL: {{ .Values.repoURL }}
+    targetRevision: {{ .Values.targetRevision }}
+    path: deploy/monitoring
+    helm:
+      valueFiles: [../environments/{{ $env }}/env.yaml]
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 5, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+---
+# One application for all workloads, so the migration hook finishes before any of
+# them changes.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: atlas
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  project: atlas
+  destination: {server: https://kubernetes.default.svc, namespace: atlas}
+  sources:
+    - repoURL: {{ .Values.repoURL }}
+      targetRevision: {{ .Values.targetRevision }}
+      path: deploy/charts/app-base
+      helm:
+        releaseName: app-base
+        valueFiles: {{- toYaml $files | nindent 10 }}
+    {{- range .Values.workloads }}
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ $.Values.targetRevision }}
+      path: deploy/charts/service
+      helm:
+        releaseName: {{ . }}
+        valueFiles:
+          - ../../services/{{ . }}.yaml
+          {{- range $files }}
+          - {{ . }}
+          {{- end }}
+          - ../../environments/{{ $env }}/services/{{ . }}.yaml
+    {{- end }}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    retry: {limit: 5, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}

@@ -1,0 +1,66 @@
+# One-time database users and schemas. Not managed by Argo CD; see deploy/README.md.
+# Replace the REPLACE values, and create the Secret "db-admin" first.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-bootstrap
+  namespace: atlas
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: db-bootstrap}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # The environment's three data subnets (env.yaml, dataSubnetCidrs).
+    - to:
+        - ipBlock: {cidr: 10.0.10.0/24}
+        - ipBlock: {cidr: 10.0.11.0/24}
+        - ipBlock: {cidr: 10.0.12.0/24}
+      ports:
+        - {protocol: TCP, port: 5432}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-bootstrap
+  namespace: atlas
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: db-bootstrap}
+    spec:
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: bootstrap
+          image: 111122223333.dkr.ecr.ap-south-1.amazonaws.com/atlas/db-migrate@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: [node, dist/main.js, bootstrap]
+          env:
+            - {name: DB_HOST, value: REPLACE-writer.cluster.example.com}
+            - {name: DB_AUTH, value: password}
+            - {name: DB_SSL, value: "true"}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: db-admin, key: username}}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: db-admin, key: password}}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

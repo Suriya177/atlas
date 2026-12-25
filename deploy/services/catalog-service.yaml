@@ -1,0 +1,21 @@
+name: catalog-service
+imageName: catalog-service
+public: true
+autoscaling: {type: hpa}
+network:
+  callers: [order-service]
+  valkey: true
+env:
+  DB_AUTH: iam
+  DB_HOST: "{{ .Values.global.dbWriteHost }}"
+  DB_READ_HOST: "{{ .Values.global.dbReadHost }}"
+  DB_USER: atlas_catalog
+  VALKEY_AUTH: iam
+  VALKEY_HOST: "{{ .Values.global.valkeyHost }}"
+  VALKEY_USER: "{{ .Values.global.valkeyUser }}"
+  VALKEY_REPLICATION_GROUP_ID: "{{ .Values.global.valkeyReplicationGroupId }}"
+  JWT_ISSUER: "{{ .Values.global.jwtIssuer }}"
+  JWT_CLIENT_ID: "{{ .Values.global.jwtClientId }}"
+  CORS_ORIGIN: "https://app.{{ .Values.global.domain }}"
+  SERVICE_TOKEN_ISSUER: "{{ .Values.global.oidcIssuer }}"
+  SERVICE_TOKEN_JWKS_URL: "{{ .Values.global.oidcIssuer }}/keys"

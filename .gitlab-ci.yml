@@ -1,0 +1,25 @@
+# Pipelines for atlas. This folder must be the root of the GitLab project.
+# Variables and runner settings are listed in ci/README.md.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [checks, plan, build, scan, release, promote]
+
+variables:
+  AWS_REGION: ap-south-1
+  AWS_DEFAULT_REGION: ap-south-1
+  ATLAS_AWS_ACCOUNT_ID: "111122223333" # placeholder; override in the project settings
+  ECR_REGISTRY: ${ATLAS_AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com
+
+default:
+  interruptible: true
+  tags: [atlas-dev]
+
+include:
+  - local: ci/checks.yml
+  - local: ci/plan.yml
+  - local: ci/images.yml
+  - local: ci/promote.yml
+  - local: ci/frontend.yml

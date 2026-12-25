@@ -1,0 +1,16 @@
+{{- if .Values.global.podMonitors }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  # Sets the job label to the workload name, which the rules and dashboards use.
+  jobLabel: app.kubernetes.io/name
+  selector:
+    matchLabels: {{- include "service.selector" . | nindent 6 }}
+  podMetricsEndpoints:
+    - {port: internal, path: /metrics}
+{{- end }}

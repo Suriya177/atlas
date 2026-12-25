@@ -1,0 +1,107 @@
+# Images are built with rootless BuildKit, which works in an unprivileged Docker
+# executor only if the runner allows seccomp=unconfined (decision 20).
+# The Dockerfile runs every RUN step on the build machine, so the x86-64 image
+# needs no emulation on the Arm64 runner.
+
+# One entry per ECR repository; SERVICE is the folder under services/.
+.matrix:
+  parallel:
+    matrix:
+      - {SERVICE: user-service, REPOSITORY: user-service}
+      - {SERVICE: catalog-service, REPOSITORY: catalog-service}
+      - {SERVICE: order-service, REPOSITORY: order-service}
+      - {SERVICE: notification-worker, REPOSITORY: notification-worker}
+      - {SERVICE: migrate, REPOSITORY: db-migrate}
+
+.buildkit:
+  extends: .matrix
+  image:
+    name: moby/buildkit:v0.30.0-rootless
+    entrypoint: [""]
+  variables:
+    BUILDKITD_FLAGS: --oci-worker-no-process-sandbox
+
+# Merge requests: build the Arm64 image into a file and scan it. Nothing is pushed.
+image-build-check:
+  extends: .buildkit
+  stage: checks
+  script:
+    - mkdir -p images
+    - >
+      buildctl-daemonless.sh build --frontend dockerfile.v0
+      --local context=services --local dockerfile=services
+      --opt build-arg:SERVICE=$SERVICE --opt platform=linux/arm64
+      --output type=docker,name=atlas/$REPOSITORY,dest=images/$REPOSITORY.tar
+  artifacts:
+    paths: [images]
+    expire_in: 2 hours
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [services/**/*, ci/images.yml]
+
+image-scan-check:
+  extends: .trivy
+  needs: [image-build-check]
+  script:
+    - |
+      for image in images/*.tar; do
+        trivy image --input "$image" --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+      done
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [services/**/*, ci/images.yml]
+
+# Changes AWS: manual, and absent unless ATLAS_ENABLE_IMAGE_PUSH is "true".
+image-push:
+  extends: .buildkit
+  stage: build
+  interruptible: false
+  variables:
+    ECR_HELPER_VERSION: "0.13.0"
+    ECR_HELPER_SHA256: f0669e1666c6e1c70f9484df2cbd01c89b82f687f63dc55c50b05e8d20ebd2e1
+    DOCKER_CONFIG: /tmp/docker
+  before_script:
+    # Signs in to ECR with the runner's IAM role, without the AWS CLI.
+    - mkdir -p /tmp/bin "$DOCKER_CONFIG"
+    - wget -q -O /tmp/bin/docker-credential-ecr-login "https://amazon-ecr-credential-helper-releases.s3.us-east-2.amazonaws.com/${ECR_HELPER_VERSION}/linux-arm64/docker-credential-ecr-login"
+    - echo "${ECR_HELPER_SHA256}  /tmp/bin/docker-credential-ecr-login" | sha256sum -c -
+    - chmod +x /tmp/bin/docker-credential-ecr-login
+    - export PATH="/tmp/bin:$PATH"
+    - printf '{"credHelpers":{"%s":"ecr-login"}}' "$ECR_REGISTRY" > "$DOCKER_CONFIG/config.json"
+  script:
+    # Tags are immutable, so each job uses its own. Deployments use the digest.
+    - >
+      buildctl-daemonless.sh build --frontend dockerfile.v0
+      --local context=services --local dockerfile=services
+      --opt build-arg:SERVICE=$SERVICE --opt platform=linux/amd64,linux/arm64
+      --output type=image,name=$ECR_REGISTRY/atlas/$REPOSITORY:$CI_COMMIT_SHORT_SHA-$CI_JOB_ID,push=true
+      --metadata-file metadata.json
+    - digest=$(sed -n 's/.*"containerimage.digest":[ ]*"\(sha256:[0-9a-f]*\)".*/\1/p' metadata.json)
+    - test -n "$digest"
+    - mkdir -p digests
+    - echo "$digest" > "digests/$REPOSITORY"
+  artifacts:
+    paths: [digests]
+    expire_in: 30 days
+  rules:
+    - if: $ATLAS_ENABLE_IMAGE_PUSH == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [services/**/*, ci/images.yml]
+      when: manual
+      allow_failure: false
+
+image-scan:
+  extends: .trivy
+  stage: scan
+  needs: [image-push]
+  script:
+    - |
+      for repository in user-service catalog-service order-service notification-worker db-migrate; do
+        digest=$(cat "digests/$repository")
+        for platform in linux/arm64 linux/amd64; do
+          trivy image --platform "$platform" --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+            "$ECR_REGISTRY/atlas/$repository@$digest"
+        done
+      done
+  rules:
+    - if: $ATLAS_ENABLE_IMAGE_PUSH == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [services/**/*, ci/images.yml]

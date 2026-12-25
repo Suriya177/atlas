@@ -1,0 +1,10 @@
+{
+  "name": "@atlas/user-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": { "start": "node dist/main.js" },
+  "dependencies": {"@atlas/shared": "1.0.0", "@aws-sdk/client-cognito-identity-provider": "^3.1197.0", "zod": "^4.6.7"}
+}

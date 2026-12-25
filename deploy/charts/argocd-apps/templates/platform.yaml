@@ -1,0 +1,60 @@
+{{- $g := .Values.global }}
+{{- $system := dict "eks.amazonaws.com/nodegroup" "system" }}
+{{- $region := list (dict "name" "AWS_REGION" "value" $g.region) }}
+{{- /* Page and ticket alerts go to the topic that the CloudWatch alarms use. */}}
+{{- $sns := dict "topic_arn" $g.alertTopicArn "sigv4" (dict "region" $g.region) "send_resolved" true "subject" "[{{ .CommonLabels.severity }}] {{ .CommonLabels.alertname }}" }}
+{{- $alertmanager := dict
+  "route" (dict "receiver" "null" "group_by" (list "alertname") "routes" (list (dict "receiver" "sns" "matchers" (list "severity =~ \"page|ticket|critical\""))))
+  "receivers" (list (dict "name" "null") (dict "name" "sns" "sns_configs" (list $sns)))
+}}
+{{- /* Values that come from the environment. Fixed values are in deploy/platform/. */}}
+{{- $values := dict
+  "karpenter" (dict "settings" (dict "clusterName" $g.clusterName "interruptionQueue" $g.interruptionQueue) "controller" (dict "env" $region))
+  "aws-load-balancer-controller" (dict "clusterName" $g.clusterName "region" $g.region "vpcId" $g.vpcId)
+  "external-secrets" (dict "extraEnv" $region)
+  "keda" (dict "env" $region)
+  "metrics-server" (dict)
+  "kube-prometheus-stack" (dict "grafana" (dict "env" (dict "AWS_REGION" $g.region)) "alertmanager" (dict "config" $alertmanager))
+  "external-dns" (dict "txtOwnerId" $g.clusterName "domainFilters" (list $g.zoneName) "env" $region)
+  "fluent-bit" (dict "env" (list (dict "name" "AWS_REGION" "value" $g.region) (dict "name" "LOG_GROUP" "value" (printf "/atlas/%s/apps" $g.environment))))
+}}
+{{- range $name, $c := .Values.charts }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ $name }}
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ $c.wave | quote }}
+spec:
+  project: platform
+  destination: {server: https://kubernetes.default.svc, namespace: {{ $c.namespace }}}
+  sources:
+    - repoURL: {{ $c.repo }}
+      chart: {{ $c.chart }}
+      targetRevision: {{ $c.version }}
+      helm:
+        releaseName: {{ $name }}
+        valueFiles:
+          - $values/deploy/platform/{{ $name }}.yaml
+        valuesObject: {{- toYaml (index $values $name) | nindent 10 }}
+    - repoURL: {{ $.Values.repoURL }}
+      targetRevision: {{ $.Values.targetRevision }}
+      ref: values
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: {limit: 5, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+  {{- if eq $name "aws-load-balancer-controller" }}
+  # The chart generates a new webhook certificate on every render.
+  ignoreDifferences:
+    - {kind: Secret, name: aws-load-balancer-tls, jsonPointers: [/data]}
+    - group: admissionregistration.k8s.io
+      kind: MutatingWebhookConfiguration
+      jqPathExpressions: ['.webhooks[].clientConfig.caBundle']
+    - group: admissionregistration.k8s.io
+      kind: ValidatingWebhookConfiguration
+      jqPathExpressions: ['.webhooks[].clientConfig.caBundle']
+  {{- end }}
+{{- end }}

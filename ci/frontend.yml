@@ -1,0 +1,51 @@
+# Publishes the build from the "frontend" check job. Manual, and absent unless
+# ATLAS_ENABLE_FRONTEND_DEPLOY is "true". ATLAS_CLIENT_ID and ATLAS_DISTRIBUTION_ID
+# are CI/CD variables scoped to each environment.
+.frontend-deploy:
+  stage: release
+  image:
+    name: amazon/aws-cli:2.34.0
+    entrypoint: [""]
+  needs: [frontend]
+  interruptible: false
+  script:
+    - test -n "$ATLAS_CLIENT_ID" && test -n "$ATLAS_DISTRIBUTION_ID"
+    - bucket="s3://atlas-$ENVIRONMENT-frontend-$ATLAS_AWS_ACCOUNT_ID"
+    - >
+      printf '{"apiBaseUrl":"https://api.%s","authDomain":"https://auth.%s","clientId":"%s"}\n'
+      "$DOMAIN" "$DOMAIN" "$ATLAS_CLIENT_ID" > frontend/dist/config.json
+    # Hashed files first, so that index.html never refers to a file not yet there.
+    # Old ones are kept for browsers that still hold the previous index.html.
+    - aws s3 sync frontend/dist/assets "$bucket/assets" --cache-control "public,max-age=31536000,immutable"
+    - aws s3 sync frontend/dist "$bucket" --exclude "assets/*" --exclude index.html --exclude config.json --cache-control no-cache
+    - aws s3 cp frontend/dist/config.json "$bucket/config.json" --cache-control no-cache
+    - aws s3 cp frontend/dist/index.html "$bucket/index.html" --cache-control no-cache
+    - aws cloudfront create-invalidation --distribution-id "$ATLAS_DISTRIBUTION_ID" --paths /index.html /config.json
+
+.frontend-rules:
+  rules:
+    - if: $ATLAS_ENABLE_FRONTEND_DEPLOY == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [frontend/**/*, ci/checks.yml, ci/frontend.yml]
+      when: manual
+      allow_failure: true
+
+frontend-dev:
+  extends: [.frontend-deploy, .frontend-rules]
+  tags: [atlas-dev]
+  environment: {name: dev}
+  resource_group: frontend-dev
+  variables: {ENVIRONMENT: dev, DOMAIN: dev.example.com}
+
+frontend-staging:
+  extends: [.frontend-deploy, .frontend-rules]
+  tags: [atlas-staging]
+  environment: {name: staging}
+  resource_group: frontend-staging
+  variables: {ENVIRONMENT: staging, DOMAIN: staging.example.com}
+
+frontend-prod:
+  extends: [.frontend-deploy, .frontend-rules]
+  tags: [atlas-prod]
+  environment: {name: prod}
+  resource_group: frontend-prod
+  variables: {ENVIRONMENT: prod, DOMAIN: example.com}

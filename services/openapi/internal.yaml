@@ -1,0 +1,43 @@
+openapi: 3.1.0
+info:
+  title: atlas internal API (port 8081, never routed by the load balancer)
+  version: 1.0.0
+security: [{ serviceToken: [] }]
+paths:
+  /internal/reservations:
+    post:
+      summary: catalog-service. Reserve stock, idempotent by order ID. Caller order-service.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [orderId, items]
+              properties:
+                orderId: { type: string, format: uuid }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties: { productId: { type: string }, quantity: { type: integer } }
+      responses:
+        "200": { description: "{ orderId, currency, items[{productId,name,quantity,priceMinor,currency}] }" }
+        "409": { description: out_of_stock or reservation_released }
+        "422": { description: invalid_items }
+  /internal/reservations/{orderId}/release:
+    parameters: [{ name: orderId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: catalog-service. Release stock; blocks a late reservation. Caller order-service.
+      responses:
+        "204": { description: Released or already released }
+  /internal/users/{id}/contact:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid }, description: Token sub }]
+    get:
+      summary: user-service. Contact details and preferences. Caller notification-worker.
+      responses:
+        "200": { description: "{ email, phone, emailEnabled, smsEnabled }" }
+        "404": { description: Unknown or deleted user }
+components:
+  securitySchemes:
+    serviceToken: { type: http, scheme: bearer, description: Projected Kubernetes service account token }

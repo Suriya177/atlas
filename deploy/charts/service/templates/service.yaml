@@ -1,0 +1,14 @@
+{{- if .Values.public }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  selector: {{- include "service.selector" . | nindent 4 }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: internal, port: 8081, targetPort: internal}
+{{- end }}

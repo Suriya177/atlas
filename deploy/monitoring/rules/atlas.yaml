@@ -1,0 +1,67 @@
+# The alerts in docs/reliability.md that Prometheus can see. Queue, dead-letter
+# queue, database, proxy and SES alerts are CloudWatch alarms in
+# infra/modules/alarms. Plain Prometheus format, so promtool can check this file.
+groups:
+  - name: atlas-api
+    rules:
+      - record: atlas:http_errors:ratio_rate5m
+        expr: |
+          sum(rate(http_request_duration_seconds_count{namespace="atlas", status=~"5.."}[5m]))
+            / sum(rate(http_request_duration_seconds_count{namespace="atlas"}[5m]))
+      - record: atlas:http_errors:ratio_rate1h
+        expr: |
+          sum(rate(http_request_duration_seconds_count{namespace="atlas", status=~"5.."}[1h]))
+            / sum(rate(http_request_duration_seconds_count{namespace="atlas"}[1h]))
+      - alert: ErrorBudgetBurnFast
+        expr: atlas:http_errors:ratio_rate1h > 0.0144 and atlas:http_errors:ratio_rate5m > 0.0144
+        labels: {severity: page}
+        annotations:
+          summary: 'API 5xx rate is {{ $value | humanizePercentage }} over the last hour'
+          runbook_url: https://gitlab.example.com/platform/atlas/-/blob/main/docs/runbooks/error-budget-burn.md
+      - alert: OrderCreationSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="atlas", job="order-service", method="POST", route="/v1/orders"}[5m]))) > 0.8
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: 'Order creation p95 is {{ $value | humanizeDuration }}'
+  - name: atlas-orders
+    rules:
+      - alert: OutboxDelayed
+        expr: max(atlas_outbox_oldest_age_seconds{namespace="atlas"}) > 300
+        labels: {severity: page}
+        annotations:
+          summary: 'Oldest unpublished order event is {{ $value | humanizeDuration }} old'
+          runbook_url: https://gitlab.example.com/platform/atlas/-/blob/main/docs/runbooks/outbox-delayed.md
+      # Without the metric, the alert above can never fire.
+      - alert: OutboxMetricMissing
+        expr: absent(atlas_outbox_oldest_age_seconds{namespace="atlas"})
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: The outbox relay is down or cannot read the outbox
+          runbook_url: https://gitlab.example.com/platform/atlas/-/blob/main/docs/runbooks/outbox-delayed.md
+      - alert: PendingOrdersStuck
+        expr: max(atlas_orders_pending_stuck{namespace="atlas"}) > 0
+        labels: {severity: page}
+        annotations:
+          summary: '{{ $value }} orders have been PENDING for over 20 minutes'
+          runbook_url: https://gitlab.example.com/platform/atlas/-/blob/main/docs/runbooks/pending-orders-stuck.md
+      - alert: PendingOrdersMetricMissing
+        expr: absent(atlas_orders_pending_stuck{namespace="atlas"})
+        for: 10m
+        labels: {severity: page}
+        annotations:
+          summary: order-service is down or cannot count its pending orders
+          runbook_url: https://gitlab.example.com/platform/atlas/-/blob/main/docs/runbooks/pending-orders-stuck.md
+  - name: atlas-scaling
+    rules:
+      # Covers the HPAs and the one KEDA creates for the worker.
+      - alert: ScalingLimitReached
+        expr: |
+          kube_horizontalpodautoscaler_status_current_replicas{namespace="atlas"}
+            >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="atlas"}
+        for: 15m
+        labels: {severity: ticket}
+        annotations:
+          summary: '{{ $labels.horizontalpodautoscaler }} has been at its maximum replicas for 15 minutes'

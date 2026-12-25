@@ -1,0 +1,16 @@
+name: order-service
+imageName: order-service
+public: true
+autoscaling: {type: hpa}
+network:
+  calls: [catalog-service]
+tokens:
+  - {name: catalog, audience: catalog-service, env: CATALOG_TOKEN_FILE}
+env:
+  DB_AUTH: iam
+  DB_HOST: "{{ .Values.global.dbWriteHost }}"
+  DB_USER: atlas_orders
+  CATALOG_URL: http://catalog-service:8081
+  JWT_ISSUER: "{{ .Values.global.jwtIssuer }}"
+  JWT_CLIENT_ID: "{{ .Values.global.jwtClientId }}"
+  CORS_ORIGIN: "https://app.{{ .Values.global.domain }}"

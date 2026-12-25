@@ -1,0 +1,3 @@
+serviceAccount:
+  operator: {name: keda-operator}
+nodeSelector: {eks.amazonaws.com/nodegroup: system}

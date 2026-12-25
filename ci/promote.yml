@@ -1,0 +1,74 @@
+# Jobs that push to Git: manual, and absent unless ATLAS_ENABLE_GIT_PUSH is "true".
+# They need ATLAS_GIT_TOKEN. Commits that touch only deploy/ build no images.
+.git-push:
+  image:
+    name: alpine/git:v2.52.0
+    entrypoint: [""]
+  interruptible: false
+  resource_group: deploy-main
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - test -n "$ATLAS_GIT_TOKEN"
+    - git config user.name atlas-ci
+    - git config user.email atlas-ci@example.com
+    - git remote set-url --push origin "${CI_SERVER_PROTOCOL}://oauth2:${ATLAS_GIT_TOKEN}@${CI_SERVER_HOST}:${CI_SERVER_PORT}/${CI_PROJECT_PATH}.git"
+    - git fetch origin "$CI_DEFAULT_BRANCH"
+
+bump-dev:
+  extends: .git-push
+  stage: release
+  needs: [image-push, image-scan]
+  script:
+    - git checkout -B bump "origin/$CI_DEFAULT_BRANCH"
+    # An older pipeline must not put old images over newer code.
+    - git diff --quiet "$CI_COMMIT_SHA" HEAD -- services || { echo "services/ has changed since this pipeline"; exit 1; }
+    - |
+      for repository in user-service catalog-service order-service notification-worker db-migrate; do
+        digest=$(cat "digests/$repository")
+        sed -i "s|^  $repository: sha256:.*|  $repository: $digest|" deploy/environments/dev/images.yaml
+      done
+    - git diff --quiet && exit 0
+    - git commit -m "dev images from $CI_COMMIT_SHORT_SHA" deploy/environments/dev/images.yaml
+    - git push origin "HEAD:$CI_DEFAULT_BRANCH"
+  rules:
+    - if: $ATLAS_ENABLE_IMAGE_PUSH == "true" && $ATLAS_ENABLE_GIT_PUSH == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [services/**/*, ci/images.yml]
+      when: manual
+      allow_failure: true
+
+# Opens a merge request that copies one environment's digests to the next.
+.promote:
+  extends: .git-push
+  stage: promote
+  needs: []
+  script:
+    - branch="promote/$TO-$CI_COMMIT_SHORT_SHA"
+    - git checkout -B "$branch" "origin/$CI_DEFAULT_BRANCH"
+    - git show "$CI_COMMIT_SHA:deploy/environments/$FROM/images.yaml" > "deploy/environments/$TO/images.yaml"
+    - git diff --quiet && { echo "$TO already has these images"; exit 0; }
+    - git commit -m "promote $FROM images to $TO" "deploy/environments/$TO/images.yaml"
+    - >
+      git push origin "$branch"
+      -o merge_request.create
+      -o merge_request.target="$CI_DEFAULT_BRANCH"
+      -o merge_request.title="Promote $FROM images to $TO ($CI_COMMIT_SHORT_SHA)"
+      -o merge_request.remove_source_branch
+
+promote-staging:
+  extends: .promote
+  variables: {FROM: dev, TO: staging}
+  rules:
+    - if: $ATLAS_ENABLE_GIT_PUSH == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [deploy/environments/dev/images.yaml]
+      when: manual
+      allow_failure: true
+
+promote-prod:
+  extends: .promote
+  variables: {FROM: staging, TO: prod}
+  rules:
+    - if: $ATLAS_ENABLE_GIT_PUSH == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [deploy/environments/staging/images.yaml]
+      when: manual
+      allow_failure: true

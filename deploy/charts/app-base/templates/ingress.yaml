@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  labels: {app.kubernetes.io/part-of: atlas}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.global.certificateArn | quote }}
+    alb.ingress.kubernetes.io/wafv2-acl-arn: {{ .Values.global.webAclArn | quote }}
+    alb.ingress.kubernetes.io/healthcheck-port: "8081"
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+    alb.ingress.kubernetes.io/load-balancer-attributes: routing.http.drop_invalid_header_fields.enabled=true,deletion_protection.enabled={{ eq .Values.global.environment "prod" }}
+spec:
+  ingressClassName: alb
+  rules:
+    - host: api.{{ .Values.global.domain }}
+      http:
+        paths:
+          {{- range $path, $service := dict "/v1/me" "user-service" "/v1/products" "catalog-service" "/v1/orders" "order-service" }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend: {service: {name: {{ $service }}, port: {number: 8080}}}
+          {{- end }}

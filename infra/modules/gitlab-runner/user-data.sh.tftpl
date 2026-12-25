@@ -1,0 +1,47 @@
+#!/bin/bash
+# Installs Docker and GitLab Runner, then registers with the self-managed server.
+set -euo pipefail
+
+# The network may still be starting on the first boot, so try for about 10 minutes.
+retry() {
+  for _ in $(seq 1 20); do
+    "$@" && return 0
+    sleep 30
+  done
+  echo "Gave up on: $*" >&2
+  return 1
+}
+
+cat > /etc/yum.repos.d/gitlab-runner.repo <<'REPO'
+[gitlab-runner]
+name=GitLab Runner
+baseurl=https://packages.gitlab.com/runner/gitlab-runner/amazon/2023/$basearch
+gpgcheck=1
+repo_gpgcheck=1
+enabled=1
+gpgkey=https://packages.gitlab.com/gpgkey/gpg.key
+       https://packages.gitlab.com/gpgkey/runner/49F16C5CC3A0F81F.pub.gpg
+       https://packages.gitlab.com/gpgkey/runner/4C80FB51394521E9.pub.gpg
+REPO
+
+retry dnf install -y docker gitlab-runner
+systemctl enable --now docker
+
+# Fails here, visibly in the instance log, if the secret has no value yet.
+CI_SERVER_TOKEN="$(retry aws secretsmanager get-secret-value \
+  --region "${region}" \
+  --secret-id "${secret_id}" \
+  --query SecretString \
+  --output text)"
+export CI_SERVER_TOKEN
+
+gitlab-runner register \
+  --non-interactive \
+  --url "${gitlab_url}" \
+  --executor docker \
+  --docker-image "alpine:3"%{ if allow_image_builds } \
+  --docker-security-opt seccomp=unconfined%{ endif }
+
+sed -i "s/^concurrent = .*/concurrent = ${concurrent_jobs}/" /etc/gitlab-runner/config.toml
+systemctl enable gitlab-runner
+systemctl restart gitlab-runner

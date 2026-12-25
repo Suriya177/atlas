@@ -1,0 +1,7 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: atlas
+  labels: {app.kubernetes.io/part-of: atlas}
+spec:
+  {{- .Files.Get "rules/atlas.yaml" | nindent 2 }}

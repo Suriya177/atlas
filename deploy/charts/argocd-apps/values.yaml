@@ -1,0 +1,14 @@
+# Chart versions are pinned here for all environments (checked 25 December 2026).
+repoURL: https://gitlab.example.com/platform/atlas.git
+targetRevision: main
+charts:
+  karpenter: {repo: public.ecr.aws/karpenter, chart: karpenter, version: 1.16.0, namespace: kube-system, wave: 0}
+  aws-load-balancer-controller: {repo: https://aws.github.io/eks-charts, chart: aws-load-balancer-controller, version: 3.8.0, namespace: kube-system, wave: 0}
+  external-secrets: {repo: https://charts.external-secrets.io, chart: external-secrets, version: 2.15.0, namespace: external-secrets, wave: 0}
+  keda: {repo: https://kedacore.github.io/charts, chart: keda, version: 2.21.2, namespace: keda, wave: 0}
+  metrics-server: {repo: https://kubernetes-sigs.github.io/metrics-server, chart: metrics-server, version: 3.14.0, namespace: kube-system, wave: 0}
+  # cluster-config is wave 1.
+  kube-prometheus-stack: {repo: https://prometheus-community.github.io/helm-charts, chart: kube-prometheus-stack, version: 96.9.5, namespace: monitoring, wave: 2}
+  external-dns: {repo: https://kubernetes-sigs.github.io/external-dns, chart: external-dns, version: 1.24.0, namespace: external-dns, wave: 2}
+  fluent-bit: {repo: https://fluent.github.io/helm-charts, chart: fluent-bit, version: 0.59.1, namespace: logging, wave: 2}
+workloads: [user-service, catalog-service, order-service, outbox-relay, notification-worker]

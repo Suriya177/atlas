@@ -1,0 +1,11 @@
+name: outbox-relay
+imageName: order-service
+command: [node, dist/relay.js]
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {memory: 256Mi}
+env:
+  DB_AUTH: iam
+  DB_HOST: "{{ .Values.global.dbWriteHost }}"
+  DB_USER: atlas_orders
+  ORDER_EVENTS_TOPIC_ARN: "{{ .Values.global.orderEventsTopicArn }}"

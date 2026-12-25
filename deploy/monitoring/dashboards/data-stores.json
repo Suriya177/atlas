@@ -1,0 +1,327 @@
+{
+ "uid": "atlas-data-stores",
+ "title": "atlas / Data stores",
+ "tags": [
+  "atlas"
+ ],
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "refresh": "1m",
+ "panels": [
+  {
+   "id": 1,
+   "title": "Database writer CPU",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "CPUUtilization",
+     "dimensions": {
+      "DBClusterIdentifier": "atlas-ATLAS_ENV",
+      "Role": "WRITER"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "CPUUtilization"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Database writer connections",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "DatabaseConnections",
+     "dimensions": {
+      "DBClusterIdentifier": "atlas-ATLAS_ENV",
+      "Role": "WRITER"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "DatabaseConnections"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Proxy connections",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "ClientConnections",
+     "dimensions": {
+      "ProxyName": "atlas-ATLAS_ENV"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ClientConnections"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "DatabaseConnections",
+     "dimensions": {
+      "ProxyName": "atlas-ATLAS_ENV"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "DatabaseConnections"
+    },
+    {
+     "refId": "C",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "DatabaseConnectionsCurrentlySessionPinned",
+     "dimensions": {
+      "ProxyName": "atlas-ATLAS_ENV"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "DatabaseConnectionsCurrentlySessionPinned"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Commit latency",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/RDS",
+     "metricName": "CommitLatency",
+     "dimensions": {
+      "DBClusterIdentifier": "atlas-ATLAS_ENV",
+      "Role": "WRITER"
+     },
+     "statistic": "Average",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "CommitLatency"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Valkey engine CPU",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/ElastiCache",
+     "metricName": "EngineCPUUtilization",
+     "dimensions": {
+      "CacheClusterId": "atlas-ATLAS_ENV-001"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "EngineCPUUtilization"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Valkey hits and misses (primary)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/ElastiCache",
+     "metricName": "CacheHits",
+     "dimensions": {
+      "CacheClusterId": "atlas-ATLAS_ENV-001"
+     },
+     "statistic": "Sum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "CacheHits"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/ElastiCache",
+     "metricName": "CacheMisses",
+     "dimensions": {
+      "CacheClusterId": "atlas-ATLAS_ENV-001"
+     },
+     "statistic": "Sum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "CacheMisses"
+    }
+   ]
+  }
+ ]
+}

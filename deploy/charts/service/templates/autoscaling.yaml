@@ -1,0 +1,50 @@
+{{- if eq .Values.autoscaling.type "hpa" }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ .Values.name }}}
+  minReplicas: {{ .Values.autoscaling.min }}
+  maxReplicas: {{ .Values.autoscaling.max }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ .Values.autoscaling.cpuUtilization }}}
+{{- else if eq .Values.autoscaling.type "keda" }}
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  # KEDA reads the queue length with the keda-operator role (Pod Identity).
+  podIdentity: {provider: aws}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: {{ .Values.name }}
+  labels: {{- include "service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  scaleTargetRef: {name: {{ .Values.name }}}
+  minReplicaCount: {{ .Values.autoscaling.min }}
+  maxReplicaCount: {{ .Values.autoscaling.max }}
+  triggers:
+    - type: aws-sqs-queue
+      authenticationRef: {name: {{ .Values.name }}}
+      metadata:
+        queueURL: {{ .Values.global.queueUrl | quote }}
+        queueLength: {{ .Values.autoscaling.queueLength | quote }}
+        awsRegion: {{ .Values.global.region | quote }}
+{{- else if ne .Values.autoscaling.type "none" }}
+{{- fail "autoscaling.type must be none, hpa or keda" }}
+{{- end }}

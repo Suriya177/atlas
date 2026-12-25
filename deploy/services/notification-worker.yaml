@@ -1,0 +1,18 @@
+name: notification-worker
+imageName: notification-worker
+autoscaling: {type: keda}
+resources:
+  requests: {cpu: 250m, memory: 512Mi}
+  limits: {memory: 512Mi}
+network:
+  calls: [user-service]
+tokens:
+  - {name: user, audience: user-service, env: USER_TOKEN_FILE}
+env:
+  DB_AUTH: iam
+  DB_HOST: "{{ .Values.global.dbWriteHost }}"
+  DB_USER: atlas_notifications
+  NOTIFICATIONS_QUEUE_URL: "{{ .Values.global.queueUrl }}"
+  USER_SERVICE_URL: http://user-service:8081
+  EMAIL_FROM: "no-reply@{{ .Values.global.domain }}"
+  SES_CONFIGURATION_SET: "{{ .Values.global.sesConfigurationSet }}"

@@ -1,0 +1,7 @@
+replicas: 2
+serviceAccount: {name: karpenter}
+nodeSelector: {kubernetes.io/os: linux, eks.amazonaws.com/nodegroup: system}
+controller:
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {memory: 512Mi}

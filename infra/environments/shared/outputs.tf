@@ -1,0 +1,9 @@
+output "name_servers" {
+  description = "Set these at the domain registrar."
+  value       = aws_route53_zone.this.name_servers
+}
+
+output "repository_urls" {
+  description = "Image repositories for CI and Helm."
+  value       = { for name, repository in aws_ecr_repository.this : name => repository.repository_url }
+}

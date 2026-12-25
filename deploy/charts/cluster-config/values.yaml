@@ -1,0 +1,2 @@
+amiAlias: al2023@v20261220   # EKS AL2023 AMI release; update deliberately
+cpuLimit: 80                 # across all pools

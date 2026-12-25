@@ -1,0 +1,104 @@
+# Checks that change nothing. They run on merge requests and on the default branch.
+
+services:
+  stage: checks
+  image: node:26.5-alpine
+  script:
+    - cd services
+    - npm ci
+    - npm run build
+    - npm test
+  rules:
+    - changes: [services/**/*, ci/checks.yml]
+
+frontend:
+  stage: checks
+  image: node:26.5-alpine
+  script:
+    - cd frontend
+    - npm ci
+    - npm run build
+  artifacts:
+    paths: [frontend/dist]
+    expire_in: 30 days
+  rules:
+    - changes: [frontend/**/*, ci/checks.yml, ci/frontend.yml]
+
+# The parts of infra/validate.sh that need no Docker daemon: fmt, validate, test.
+terraform:
+  stage: checks
+  image:
+    name: hashicorp/terraform:1.17.3
+    entrypoint: [""]
+  variables:
+    ATLAS_SKIP_DOCKER: "1"
+    ATLAS_JOBS: "2"
+    ATLAS_CACHE: ${CI_PROJECT_DIR}/.cache
+  cache:
+    key: terraform-plugins
+    paths: [.cache/plugins]
+  before_script:
+    - apk add --no-cache bash
+  script:
+    - infra/validate.sh
+  artifacts:
+    when: on_failure
+    paths: [.cache/logs]
+  rules:
+    - changes: [infra/**/*, ci/checks.yml]
+
+tflint:
+  stage: checks
+  image:
+    name: ghcr.io/terraform-linters/tflint:v0.66.0
+    entrypoint: [""]
+  script:
+    - cd infra
+    - tflint --recursive --config="$CI_PROJECT_DIR/infra/.tflint.hcl"
+  rules:
+    - changes: [infra/**/*, ci/checks.yml]
+
+.trivy:
+  stage: checks
+  image:
+    name: aquasec/trivy:0.77.0
+    entrypoint: [""]
+
+terraform-scan:
+  extends: .trivy
+  script:
+    - cd infra
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 --ignorefile .trivyignore.yaml .
+  rules:
+    - changes: [infra/**/*, ci/checks.yml]
+
+secret-scan:
+  extends: .trivy
+  script:
+    - trivy fs --scanners secret --exit-code 1 .
+
+dependency-scan:
+  extends: .trivy
+  script:
+    - trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+
+helm:
+  stage: checks
+  image:
+    name: alpine/helm:3.19.0
+    entrypoint: [""]
+  script:
+    - sh ci/render.sh rendered
+  artifacts:
+    paths: [rendered]
+    expire_in: 1 day
+  rules:
+    - changes: [deploy/**/*, ci/checks.yml, ci/render.sh]
+
+manifest-scan:
+  extends: .trivy
+  needs: [helm]
+  script:
+    - trivy config --severity HIGH,CRITICAL --exit-code 1 rendered
+  rules:
+    - changes: [deploy/**/*, ci/checks.yml, ci/render.sh]

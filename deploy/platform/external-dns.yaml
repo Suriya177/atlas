@@ -1,0 +1,10 @@
+provider: {name: aws}
+serviceAccount: {name: external-dns}
+nodeSelector: {eks.amazonaws.com/nodegroup: system}
+sources: [ingress]
+registry: txt
+policy: upsert-only     # never deletes records
+extraArgs: [--aws-zone-type=public]
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 128Mi}

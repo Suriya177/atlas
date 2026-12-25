@@ -1,0 +1,323 @@
+{
+ "uid": "atlas-notifications",
+ "title": "atlas / Notifications",
+ "tags": [
+  "atlas"
+ ],
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "refresh": "1m",
+ "panels": [
+  {
+   "id": 1,
+   "title": "Messages handled by result",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum by (result) (rate(atlas_notifications_total{namespace=\"atlas\"}[5m]))",
+     "legendFormat": "{{result}}"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "title": "Worker replicas",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "kube_deployment_status_replicas_ready{namespace=\"atlas\",deployment=\"notification-worker\"}",
+     "legendFormat": "ready"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "title": "Queue depth",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SQS",
+     "metricName": "ApproximateNumberOfMessagesVisible",
+     "dimensions": {
+      "QueueName": "atlas-ATLAS_ENV-notifications"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ApproximateNumberOfMessagesVisible"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SQS",
+     "metricName": "ApproximateNumberOfMessagesNotVisible",
+     "dimensions": {
+      "QueueName": "atlas-ATLAS_ENV-notifications"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ApproximateNumberOfMessagesNotVisible"
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "title": "Oldest message age",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 8,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SQS",
+     "metricName": "ApproximateAgeOfOldestMessage",
+     "dimensions": {
+      "QueueName": "atlas-ATLAS_ENV-notifications"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ApproximateAgeOfOldestMessage"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "title": "Worker dead-letter queue",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SQS",
+     "metricName": "ApproximateNumberOfMessagesVisible",
+     "dimensions": {
+      "QueueName": "atlas-ATLAS_ENV-notifications-dlq"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ApproximateNumberOfMessagesVisible"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "title": "Subscription dead-letter queue",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 16,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SQS",
+     "metricName": "ApproximateNumberOfMessagesVisible",
+     "dimensions": {
+      "QueueName": "atlas-ATLAS_ENV-subscription-dlq"
+     },
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "ApproximateNumberOfMessagesVisible"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "title": "SES reputation (account)",
+   "type": "timeseries",
+   "datasource": {
+    "type": "cloudwatch",
+    "uid": "cloudwatch"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SES",
+     "metricName": "Reputation.BounceRate",
+     "dimensions": {},
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "Reputation.BounceRate"
+    },
+    {
+     "refId": "B",
+     "datasource": {
+      "type": "cloudwatch",
+      "uid": "cloudwatch"
+     },
+     "region": "default",
+     "queryMode": "Metrics",
+     "namespace": "AWS/SES",
+     "metricName": "Reputation.ComplaintRate",
+     "dimensions": {},
+     "statistic": "Maximum",
+     "matchExact": true,
+     "period": "",
+     "id": "",
+     "label": "Reputation.ComplaintRate"
+    }
+   ]
+  }
+ ]
+}

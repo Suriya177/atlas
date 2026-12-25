@@ -1,0 +1,32 @@
+# Defaults for one workload. services/<name>.yaml and environments/<env>/ override them.
+name: ""
+imageName: ""          # ECR repository under atlas/, and the key in images.yaml
+images: {}             # from environments/<env>/images.yaml
+command: []            # empty keeps the image's "node dist/main.js"
+public: false          # true: serves 8080 behind the ALB and gets a Service
+
+replicas: 2            # used when autoscaling.type is none
+autoscaling:
+  type: none           # none, hpa or keda (never more than one autoscaler)
+  min: 2
+  max: 4
+  cpuUtilization: 60
+  queueLength: 100
+
+resources:
+  requests: {cpu: 500m, memory: 512Mi}
+  limits: {memory: 512Mi}
+
+env: {}                # values are templates, so they can use .Values.global
+tokens: []             # projected service account tokens: {name, audience, env}
+
+network:
+  callers: []          # workloads allowed to call port 8081
+  calls: []            # workloads this one calls on port 8081
+  valkey: false
+
+scheduling:
+  requireKarpenterNodes: true
+  spot: false          # true: tolerate and prefer the Spot pool
+topology:
+  zoneWhenUnsatisfiable: ScheduleAnyway

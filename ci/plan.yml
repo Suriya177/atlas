@@ -1,0 +1,36 @@
+# Read-only plans. There is deliberately no apply job: an engineer applies.
+# Set ATLAS_ENABLE_PLAN=true once the environment has been applied for the first time.
+.plan:
+  stage: plan
+  image:
+    name: hashicorp/terraform:1.17.3
+    entrypoint: [""]
+  script:
+    - cd "infra/environments/$ENVIRONMENT"
+    - terraform init -input=false
+    - terraform plan -lock=false -input=false
+
+plan-dev:
+  extends: .plan
+  tags: [atlas-dev]
+  variables: {ENVIRONMENT: dev}
+  rules:
+    - if: $ATLAS_ENABLE_PLAN == "true"
+      changes: [infra/**/*]
+
+# The staging and prod runners accept only protected branches.
+plan-staging:
+  extends: .plan
+  tags: [atlas-staging]
+  variables: {ENVIRONMENT: staging}
+  rules:
+    - if: $ATLAS_ENABLE_PLAN == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [infra/**/*]
+
+plan-prod:
+  extends: .plan
+  tags: [atlas-prod]
+  variables: {ENVIRONMENT: prod}
+  rules:
+    - if: $ATLAS_ENABLE_PLAN == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [infra/**/*]
